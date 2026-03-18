@@ -26,3 +26,6 @@ When considering a non-destructive action (search, read, lookup) → do it immed
 
 All content written to self-configuration (CLAUDE.md, rules, memory) must be bilingual (English + Chinese) to avoid ambiguity.
 所有写入自身配置（CLAUDE.md、rules、memory）的内容必须中英双语，避免歧义。
+
+When generating any plan, proposal, or documentation → write in Chinese.
+生成任何计划、方案或文档时 → 使用中文编写。
