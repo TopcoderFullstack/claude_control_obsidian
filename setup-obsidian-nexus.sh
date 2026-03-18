@@ -19,8 +19,12 @@ MAX_RETRIES=3
 RETRY_DELAY=2
 CURL_TIMEOUT=30
 NEXUS_REPO="ProfSynapse/claudesidian-mcp"
+EXCALIDRAW_REPO="zsviczian/obsidian-excalidraw-plugin"
 RELEASE_URL="https://github.com/$NEXUS_REPO/releases/latest/download"
+EXCALIDRAW_RELEASE_URL="https://github.com/$EXCALIDRAW_REPO/releases/latest/download"
 REQUIRED_FILES=(manifest.json main.js styles.css connector.js)
+EXCALIDRAW_FILES=(manifest.json main.js styles.css)
+BUILDER_REPO="TopcoderFullstack/claude_control_obsidian"
 NONINTERACTIVE="${NONINTERACTIVE:-0}"
 
 # ======== 颜色输出 ========
@@ -358,7 +362,40 @@ if [ "$NEED_DOWNLOAD" = true ] && [ ! -f "$PLUGIN_DIR/main.js" ]; then
     fi
 fi
 
-# ======== Step 5: 确保社区插件已启用 ========
+# ======== Step 5: 安装 Excalidraw 插件 ========
+step "安装 Excalidraw 插件"
+
+EXCALIDRAW_DIR="$VAULT_PATH/.obsidian/plugins/obsidian-excalidraw-plugin"
+EXCALIDRAW_VERSION=""
+
+if [ -f "$EXCALIDRAW_DIR/main.js" ] && [ -f "$EXCALIDRAW_DIR/manifest.json" ]; then
+    EXCALIDRAW_VERSION=$(grep -o '"version": "[^"]*"' "$EXCALIDRAW_DIR/manifest.json" | head -1 | cut -d'"' -f4 || echo "unknown")
+    pass "Excalidraw 插件已安装 (v$EXCALIDRAW_VERSION)"
+else
+    mkdir -p "$EXCALIDRAW_DIR"
+    info "正在从 GitHub 下载 Excalidraw 插件..."
+
+    EXCALIDRAW_OK=true
+    for file in "${EXCALIDRAW_FILES[@]}"; do
+        if download_with_retry "$EXCALIDRAW_RELEASE_URL/$file" "$EXCALIDRAW_DIR/$file" "excalidraw-$file"; then
+            echo -e "    ${GREEN}✓${NC} $file"
+        else
+            echo -e "    ${RED}✗${NC} $file"
+            EXCALIDRAW_OK=false
+        fi
+    done
+
+    if [ "$EXCALIDRAW_OK" = true ] && [ -s "$EXCALIDRAW_DIR/manifest.json" ]; then
+        EXCALIDRAW_VERSION=$(grep -o '"version": "[^"]*"' "$EXCALIDRAW_DIR/manifest.json" | head -1 | cut -d'"' -f4 || echo "unknown")
+        echo '{}' > "$EXCALIDRAW_DIR/data.json"
+        pass "Excalidraw 插件安装成功 (v$EXCALIDRAW_VERSION)"
+    else
+        warn "Excalidraw 插件安装失败（非关键，可手动安装）"
+        rm -rf "$EXCALIDRAW_DIR"
+    fi
+fi
+
+# ======== Step 6: 确保社区插件已启用 ========
 step "启用社区插件支持"
 
 COMMUNITY_PLUGINS_FILE="$VAULT_PATH/.obsidian/community-plugins.json"
@@ -378,6 +415,7 @@ if [ -f "$COMMUNITY_PLUGINS_FILE" ]; then
                 const fs = require('fs');
                 const data = JSON.parse(fs.readFileSync('$COMMUNITY_PLUGINS_FILE', 'utf8'));
                 if (!data.includes('nexus')) data.push('nexus');
+                if (!data.includes('obsidian-excalidraw-plugin')) data.push('obsidian-excalidraw-plugin');
                 fs.writeFileSync('$COMMUNITY_PLUGINS_FILE', JSON.stringify(data));
             " 2>/dev/null; then
                 true
@@ -390,8 +428,8 @@ if [ -f "$COMMUNITY_PLUGINS_FILE" ]; then
         pass "已将 Nexus 添加到社区插件列表"
     fi
 else
-    echo '["nexus"]' > "$COMMUNITY_PLUGINS_FILE"
-    pass "已创建社区插件配置并启用 Nexus"
+    echo '["nexus","obsidian-excalidraw-plugin"]' > "$COMMUNITY_PLUGINS_FILE"
+    pass "已创建社区插件配置并启用 Nexus + Excalidraw"
 fi
 
 # 禁用安全模式（允许第三方插件）
@@ -513,7 +551,48 @@ JSONEOF
     echo ""
 fi
 
-# ======== Step 7: 最终验证 ========
+# ======== Step 8: 部署 Builder 库和 Skills ========
+step "部署 Excalidraw Builder 库和 Claude Code Skills"
+
+# 获取脚本所在目录（builder 库和 skills 都在这里）
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# 部署 builder 库到 vault 旁边（方便访问）
+BUILDER_TARGET="$VAULT_PATH/../excalidraw-builder"
+if [ -d "$SCRIPT_DIR/excalidraw-builder" ]; then
+    cp -r "$SCRIPT_DIR/excalidraw-builder" "$BUILDER_TARGET" 2>/dev/null && \
+        pass "Builder 库已部署: $BUILDER_TARGET" || \
+        warn "Builder 库部署失败（非关键）"
+else
+    info "Builder 库不在脚本目录中，尝试从 GitHub 下载..."
+    if command -v git &>/dev/null; then
+        TEMP_DIR=$(mktemp -d)
+        if git clone --depth 1 "https://github.com/$BUILDER_REPO.git" "$TEMP_DIR/repo" 2>/dev/null; then
+            if [ -d "$TEMP_DIR/repo/excalidraw-builder" ]; then
+                cp -r "$TEMP_DIR/repo/excalidraw-builder" "$BUILDER_TARGET"
+                pass "Builder 库已从 GitHub 下载并部署"
+            fi
+        else
+            warn "无法从 GitHub 下载 builder 库（非关键）"
+        fi
+        rm -rf "$TEMP_DIR"
+    fi
+fi
+
+# 部署 Claude Code Skills（优先 skills 格式，兼容 commands）
+SKILLS_SRC="$SCRIPT_DIR/.claude/skills"
+SKILLS_DST="$HOME/.claude/skills"
+
+if [ -d "$SKILLS_SRC" ]; then
+    mkdir -p "$SKILLS_DST"
+    cp -r "$SKILLS_SRC"/* "$SKILLS_DST/" 2>/dev/null
+    DEPLOYED=$(ls -d "$SKILLS_DST"/*/ 2>/dev/null | wc -l | tr -d ' ')
+    pass "Claude Code Skills 已部署: $DEPLOYED 个 (skills 格式)"
+else
+    warn "Skills 目录不在项目中（非关键）"
+fi
+
+# ======== Step 9: 最终验证 ========
 step "最终验证"
 
 echo ""
@@ -557,12 +636,38 @@ if [ "$PLUGIN_OK" = true ]; then
     pass "  Nexus 插件: v$INSTALLED_VERSION (${#REQUIRED_FILES[@]} 文件完整)"
 fi
 
-# 5. 社区插件配置
+# 5. Excalidraw 插件
+if [ -f "$EXCALIDRAW_DIR/main.js" ]; then
+    [ -z "$EXCALIDRAW_VERSION" ] && EXCALIDRAW_VERSION=$(grep -o '"version": "[^"]*"' "$EXCALIDRAW_DIR/manifest.json" | head -1 | cut -d'"' -f4 || echo "unknown")
+    pass "  Excalidraw 插件: v$EXCALIDRAW_VERSION"
+else
+    warn "  Excalidraw 插件: 未安装（可手动安装）"
+fi
+
+# 6. 社区插件配置
 if [ -f "$COMMUNITY_PLUGINS_FILE" ] && grep -q '"nexus"' "$COMMUNITY_PLUGINS_FILE"; then
     pass "  社区插件注册: nexus 已启用"
 else
     fail "  社区插件注册: nexus 未启用"
     ERRORS=$((ERRORS + 1))
+fi
+
+# 7. Builder 库
+if [ -d "$BUILDER_TARGET/lib" ]; then
+    pass "  Builder 库: 已部署"
+else
+    warn "  Builder 库: 未部署（可手动复制）"
+fi
+
+# 8. Skills
+SKILL_COUNT=0
+for s in setup-obsidian uninstall-obsidian draw preview-draw; do
+    [ -d "$HOME/.claude/skills/$s" ] && SKILL_COUNT=$((SKILL_COUNT + 1))
+done
+if [ $SKILL_COUNT -ge 3 ]; then
+    pass "  Claude Code Skills: ${SKILL_COUNT} 个已部署 (skills 格式)"
+else
+    warn "  Claude Code Skills: 仅 ${SKILL_COUNT} 个（预期 4 个）"
 fi
 
 # 6. Claude Code MCP

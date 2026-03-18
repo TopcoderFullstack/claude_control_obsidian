@@ -1,175 +1,172 @@
 # Claude Control Obsidian
 
-One-command setup to connect [Claude Code](https://claude.ai/claude-code) with [Obsidian](https://obsidian.md) via [Nexus MCP](https://github.com/ProfSynapse/claudesidian-mcp). Also provides one-command uninstall.
+One-command setup to connect [Claude Code](https://claude.ai/claude-code) with [Obsidian](https://obsidian.md) via [Nexus MCP](https://github.com/ProfSynapse/claudesidian-mcp), with Excalidraw diagram generation and iron-rule thinking principles.
 
-让 Claude Code 通过 MCP 协议操控 Obsidian，一键安装，一键卸载。
+一键连接 Claude Code 与 Obsidian（通过 Nexus MCP），包含 Excalidraw 绘图能力和铁律级思考原则。
 
-## What This Does
-
-This project automates the full setup chain:
+## What This Does / 功能概览
 
 ```
-Obsidian (app) → Nexus plugin (MCP server) → Claude Code (MCP client)
+Claude Code (VSCode) ← MCP → Nexus plugin (Obsidian) → Vault files
+                                                      → Excalidraw drawings
 ```
 
-After setup, Claude Code can read, create, edit, search, and organize notes in your Obsidian vault.
+After setup, Claude Code can:
+- Read, create, edit, search notes in your Obsidian vault / 读写搜索笔记
+- Generate Excalidraw diagrams programmatically / 编程生成 Excalidraw 图表
+- Preview diagrams via Playwright / 通过 Playwright 预览图表
 
-## Prerequisites
+## Prerequisites / 前提条件
 
 - macOS
-- Node.js >= 16 (brew / volta / nvm all supported)
-- Claude Code (for Skill usage; scripts work without it)
+- Node.js >= 16 (brew / volta / nvm)
 
-## Quick Start
+## Quick Start / 快速开始
 
-### Install
+### Install / 安装
 
 ```bash
-# Auto-detect existing vault
-bash setup-obsidian-nexus.sh
-
-# Specify vault path
-bash setup-obsidian-nexus.sh /path/to/your/vault
-
-# Non-interactive mode (for automation)
-NONINTERACTIVE=1 bash setup-obsidian-nexus.sh /path/to/your/vault
+bash setup-obsidian-nexus.sh                          # auto-detect vault
+bash setup-obsidian-nexus.sh /path/to/vault           # specify vault
+NONINTERACTIVE=1 bash setup-obsidian-nexus.sh /path   # non-interactive
 ```
 
-### Uninstall
+### Uninstall / 卸载
 
 ```bash
-# Remove plugin and config only (keep Obsidian app)
-bash uninstall-obsidian-nexus.sh /path/to/your/vault
+bash uninstall-obsidian-nexus.sh /path/to/vault              # keep Obsidian
+bash uninstall-obsidian-nexus.sh /path/to/vault --all        # remove Obsidian too
+bash uninstall-obsidian-nexus.sh /path/to/vault --all --force  # skip prompts
+```
 
-# Full uninstall (including Obsidian app)
-bash uninstall-obsidian-nexus.sh /path/to/your/vault --all
+### Deploy Thinking Principles / 部署思考原则
 
-# Skip all confirmation prompts
-bash uninstall-obsidian-nexus.sh /path/to/your/vault --all --force
+```bash
+bash deploy-rules.sh            # deploy iron rules to this machine
+bash deploy-rules.sh --dry-run  # preview only
 ```
 
 ### Claude Code Skills
 
-If you copy the `commands/` folder to `~/.claude/commands/`, you get:
+```
+/setup-obsidian              # install everything
+/uninstall-obsidian           # remove everything
+/draw <description>           # generate Excalidraw diagram
+/preview-draw [filename]      # preview diagram in browser
+/deploy-rules                 # deploy iron rules to this machine
+```
+
+## What the Install Script Does / 安装脚本做了什么
+
+| Step | Action / 操作 | On Failure / 失败时 |
+|------|---------------|---------------------|
+| 1 | Check Node.js >= 16 / 检测 Node.js | Exit with install instructions |
+| 2 | Install Obsidian via brew / 安装 Obsidian | Suggest manual download |
+| 3 | Detect or create vault / 检测或创建 Vault | Prompt user |
+| 4 | Download Nexus MCP plugin / 下载 Nexus 插件 | Retry 3x + rollback |
+| 5 | Download Excalidraw plugin / 下载 Excalidraw 插件 | Non-critical, warn |
+| 6 | Register community plugins / 注册社区插件 | - |
+| 7 | Configure Claude Code MCP / 配置 MCP | Fallback: write JSON directly |
+| 8 | Deploy Builder library + Skills / 部署绘图库和技能 | Non-critical, warn |
+| 9 | Verify all components / 验证 | Report errors |
+
+## Excalidraw Builder / 绘图库
+
+Generate Excalidraw diagrams with minimal code instead of raw JSON:
+
+用极少代码生成 Excalidraw 图表，替代手写 JSON：
+
+```javascript
+import { Diagram } from "./excalidraw-builder/index.mjs";
+
+const d = new Diagram("System Architecture");
+
+const ui = d.section("Frontend", "blue");
+ui.rect("app", "React App", "blue");
+ui.ellipse("user", "User", "yellow");
+
+const api = d.section("Backend", "green");
+api.rect("server", "API Server", "green");
+api.diamond("auth", "Auth", "orange");
+
+d.arrow("app", "server", "blue");
+d.arrow("server", "auth", "orange");
+
+writeFileSync("output.excalidraw.md", d.toObsidianMd());
+```
+
+12 color presets / 12 种预设颜色: `blue`, `green`, `red`, `orange`, `yellow`, `purple`, `teal`, `pink`, `lime`, `gray`, `dark`, `violet`
+
+## Iron Rules / 铁律
+
+This project includes a set of thinking principles that can be deployed to any machine's Claude Code configuration. They are marked as iron rules (铁律) — non-negotiable and loaded into every conversation.
+
+本项目包含一套可部署到任意机器 Claude Code 配置的思考原则。标记为铁律——不可协商，每次对话自动加载。
+
+- **Core habit / 核心习惯**: Pause before every assertion — is this verified or assumed?
+- **Specific rules / 分原则**: 8 trigger-action rules derived from real mistakes
+- **Deploy script**: `bash deploy-rules.sh` merges with existing config without destroying it
+
+## File Structure / 文件结构
 
 ```
-/setup-obsidian              # Install
-/setup-obsidian /path/vault  # Install with specific vault
-/uninstall-obsidian          # Uninstall
+setup-obsidian-nexus.sh              # Install script / 安装脚本
+uninstall-obsidian-nexus.sh          # Uninstall script / 卸载脚本
+deploy-rules.sh                      # Deploy thinking principles / 部署思考原则
+excalidraw-builder/                  # Diagram builder library / 绘图库
+  index.mjs                          #   Entry point
+  lib/colors.mjs                     #   12 color presets
+  lib/elements.mjs                   #   Element factories
+  lib/diagram.mjs                    #   Auto-layout Diagram class
+  examples/architecture.mjs          #   Example diagram
+.claude/
+  CLAUDE.md                          # Core habit (project) / 核心习惯
+  rules/thinking-principles.md       # Specific rules (project) / 分原则
+  skills/
+    setup-obsidian/SKILL.md           # /setup-obsidian
+    uninstall-obsidian/SKILL.md       # /uninstall-obsidian
+    draw/SKILL.md                     # /draw
+    draw/api-reference.md             #   Builder API docs
+    preview-draw/SKILL.md             # /preview-draw
+    deploy-rules/SKILL.md             # /deploy-rules
+    deploy-rules/iron-rules-claude.md #   Core habit template
+    deploy-rules/iron-rules-specific.md # Specific rules template
 ```
 
-## What the Install Script Does
+## Error Handling / 容错机制
 
-| Step | Action | On Failure |
-|------|--------|------------|
-| 1 | Check Node.js installed and >= 16 | Exit with install instructions |
-| 2 | Install Obsidian via `brew install --cask obsidian` if missing | Suggest manual download |
-| 3 | Detect existing vaults or create new one | Prompt user for path |
-| 4 | Download Nexus plugin (4 files) from GitHub | Retry 3x with backoff + rollback |
-| 5 | Register nexus in community plugins, disable restricted mode | - |
-| 6 | Configure Claude Code MCP via `claude mcp add` | Fallback: write `~/.claude.json` directly |
-| 7 | Verify all components | Report errors with fix suggestions |
-
-## What the Uninstall Script Does
-
-| Step | Action |
-|------|--------|
-| 1 | Locate vault (specified or auto-detect) |
-| 2 | Preview all operations, ask for confirmation |
-| 3 | Delete Nexus plugin directory |
-| 4 | Remove nexus from community plugin list |
-| 5 | Remove all `nexus-*` MCP entries from Claude Code config |
-| 6 | Uninstall Obsidian app (only with `--all`, closes process first) |
-| 7 | Verify everything is cleaned up |
-
-**Your notes are never deleted.** Only the plugin, config, and optionally the app are removed.
-
-## After Running the Install Script
-
-The script handles everything it can automate. You still need to manually:
-
-1. Open Obsidian → select the vault used by the script
-2. Press `Cmd + ,` → Community Plugins → confirm Nexus is enabled
-3. Back in VSCode → `Cmd + Shift + P` → `Developer: Reload Window`
-
-## Error Handling
-
-| Scenario | How It's Handled |
-|----------|-----------------|
-| No network | Tests GitHub connectivity first, suggests proxy settings |
-| Download failure | 3 retries per file, increasing delay (2s/4s/6s) |
-| Incomplete download | Validates files are non-empty + JSON syntax check |
-| Upgrade failure | Auto-backup before upgrade, rollback on failure |
-| No Homebrew | Suggests installing Homebrew or manual Obsidian download |
-| No `claude` CLI | Falls back to directly writing `~/.claude.json` |
+| Scenario / 场景 | How It's Handled / 处理方式 |
+|-----------------|---------------------------|
+| No network / 无网络 | Tests GitHub connectivity, suggests proxy |
+| Download failure / 下载失败 | 3 retries per file, increasing delay |
+| Incomplete download / 不完整 | File non-empty check + JSON syntax validation |
+| Upgrade failure / 升级失败 | Auto-backup, rollback on failure |
+| No Homebrew | Suggests install or manual download |
+| No `claude` CLI | Fallback: write `~/.claude.json` directly |
 | Volta/NVM paths | Uses absolute node path in MCP config |
+| China mainland / 中国大陆 | `export https_proxy=http://127.0.0.1:7890` |
 
-### China Mainland Users
+## Test Results / 测试结果
 
-If GitHub downloads fail, set a proxy:
+All tests performed on real macOS machine (darwin 24.6.0, Node.js v24.14.0 via Volta).
 
-```bash
-export https_proxy=http://127.0.0.1:7890
-bash setup-obsidian-nexus.sh /path/to/vault
-```
+| Scenario / 场景 | How Tested / 测试方式 | Result / 结果 |
+|-----------------|---------------------|--------------|
+| Full uninstall (including Obsidian) | Real: `--all --force` | Pass |
+| Full install (Obsidian not installed) | Real: brew auto-installed v1.12.4 | Pass |
+| Plugin download + MCP config | Real: from clean state | Pass |
+| Excalidraw plugin auto-install | Real: downloaded v2.21.0 | Pass |
+| Builder library + Skills deployment | Real: 4 skills deployed | Pass |
+| Excalidraw diagram generation | Real: 46 elements rendered correctly | Pass |
+| Playwright preview | Real: loaded in excalidraw.com | Pass |
+| GitHub unreachable | Real: network fluctuation | Correctly blocked |
+| Deploy rules to clean machine | Real: created CLAUDE.md + iron-rules.md | Pass |
+| Deploy rules with existing config | Real: prepended, preserved originals | Pass |
 
-## File Structure
+### Not Tested / 未测试
 
-```
-setup-obsidian-nexus.sh       # Install script
-uninstall-obsidian-nexus.sh   # Uninstall script
-commands/
-  setup-obsidian.md           # Claude Code install skill
-  uninstall-obsidian.md       # Claude Code uninstall skill
-```
-
-## Test Results
-
-All tests were performed on a real macOS machine (darwin 24.6.0, Node.js v24.14.0 via Volta).
-
-| Scenario | How Tested | Result |
-|----------|-----------|--------|
-| Full uninstall (including Obsidian app) | Real execution with `--all --force` | Pass |
-| Full install (Obsidian not installed) | Real execution, brew auto-installed Obsidian v1.12.4 | Pass |
-| Plugin download + verification + MCP config | Real execution from clean state | Pass |
-| Auto-create vault when none exists | Real execution | Pass |
-| Permission denied on vault path | Real execution | Correctly reports error |
-| GitHub unreachable | Triggered naturally during test (network fluctuation) | Correctly blocked and showed fix suggestions |
-
-### What Was NOT Tested
-
-- Linux / Windows (scripts are macOS-only, `brew` and `/Applications/` are hardcoded)
-- Node.js not installed (script exits with install instructions — logic reviewed, not executed)
-
-## How It Works (Technical Details)
-
-The Nexus plugin runs inside Obsidian and exposes MCP tools. Claude Code connects to it via a `connector.js` bridge file (stdio mode):
-
-```
-Claude Code → node connector.js → Nexus plugin (inside Obsidian) → Vault files
-```
-
-The MCP config added to `~/.claude.json`:
-
-```json
-{
-  "mcpServers": {
-    "nexus-<vault_name>": {
-      "command": "/absolute/path/to/node",
-      "args": ["/path/to/vault/.obsidian/plugins/claudesidian-mcp/connector.js"]
-    }
-  }
-}
-```
-
-Available MCP tool categories after setup:
-- **contentManager**: read, write, update notes
-- **storageManager**: list, move, copy, archive files
-- **searchManager**: content search, directory search, memory search
-- **taskManager**: projects and tasks
-- **memoryManager**: workspaces, states, workflows
-- **canvasManager**: Obsidian canvas operations
-- **promptManager**: prompt templates
+- Linux / Windows (macOS-only: `brew`, `/Applications/`)
+- Node.js not installed (logic reviewed, not executed)
 
 ## License
 

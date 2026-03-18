@@ -106,15 +106,20 @@ echo ""
 
 if [ -n "$VAULT_PATH" ]; then
     PLUGIN_DIR="$VAULT_PATH/.obsidian/plugins/claudesidian-mcp"
+    EXCALIDRAW_DIR="$VAULT_PATH/.obsidian/plugins/obsidian-excalidraw-plugin"
+    BUILDER_DIR="$VAULT_PATH/../excalidraw-builder"
     VAULT_NAME=$(basename "$VAULT_PATH" | tr ' ' '_' | tr -cd '[:alnum:]_-')
     MCP_SERVER_NAME="nexus-${VAULT_NAME}"
 
     [ -d "$PLUGIN_DIR" ] && echo "  1. 删除 Nexus 插件: $PLUGIN_DIR" || echo "  1. Nexus 插件（不存在，跳过）"
-    echo "  2. 从社区插件列表移除 nexus 注册"
+    [ -d "$EXCALIDRAW_DIR" ] && echo "  2. 删除 Excalidraw 插件: $EXCALIDRAW_DIR" || echo "  2. Excalidraw 插件（不存在，跳过）"
+    echo "  3. 从社区插件列表移除 nexus + excalidraw 注册"
+    [ -d "$BUILDER_DIR" ] && echo "  4. 删除 Builder 库: $BUILDER_DIR" || echo "  4. Builder 库（不存在，跳过）"
 else
-    echo "  1. 未指定 Vault，跳过插件清理"
-    echo "  2. 跳过社区插件清理"
+    echo "  1-4. 未指定 Vault，跳过插件清理"
     MCP_SERVER_NAME=""
+    EXCALIDRAW_DIR=""
+    BUILDER_DIR=""
 fi
 
 # 检测所有 MCP 配置中的 nexus 条目
@@ -126,19 +131,21 @@ if [ -f "$CLAUDE_CONFIG" ] && command -v node &>/dev/null; then
         Object.keys(servers).filter(k => k.startsWith('nexus-')).forEach(k => console.log(k));
     " 2>/dev/null || true)
     if [ -n "$MCP_NAMES" ]; then
-        echo "  3. 移除 Claude Code MCP 配置: $MCP_NAMES"
+        echo "  5. 移除 Claude Code MCP 配置: $MCP_NAMES"
     else
-        echo "  3. Claude Code MCP 配置（无 nexus 条目，跳过）"
+        echo "  5. Claude Code MCP 配置（无 nexus 条目，跳过）"
     fi
 else
-    echo "  3. Claude Code MCP 配置（无法检测）"
+    echo "  5. Claude Code MCP 配置（无法检测）"
     MCP_NAMES=""
 fi
 
+echo "  6. 删除 Claude Code Skills (draw, preview-draw, setup, uninstall)"
+
 if [ "$UNINSTALL_OBSIDIAN" = true ]; then
-    echo -e "  4. ${RED}卸载 Obsidian 应用${NC}"
+    echo -e "  7. ${RED}卸载 Obsidian 应用${NC}"
 else
-    echo "  4. 保留 Obsidian 应用（使用 --all 可卸载）"
+    echo "  7. 保留 Obsidian 应用（使用 --all 可卸载）"
 fi
 
 echo ""
@@ -155,34 +162,46 @@ step "删除 Nexus 插件"
 
 if [ -n "$VAULT_PATH" ] && [ -d "$PLUGIN_DIR" ]; then
     rm -rf "$PLUGIN_DIR"
-    if [ ! -d "$PLUGIN_DIR" ]; then
-        pass "插件目录已删除: $PLUGIN_DIR"
-    else
-        fail "无法删除: $PLUGIN_DIR（权限问题？）"
-    fi
+    [ ! -d "$PLUGIN_DIR" ] && pass "已删除: $PLUGIN_DIR" || fail "无法删除: $PLUGIN_DIR"
 else
-    skip "插件目录不存在，跳过"
+    skip "Nexus 插件不存在，跳过"
 fi
 
-# ======== Step 3: 从社区插件列表移除 ========
+# ======== Step 3: 删除 Excalidraw 插件 + Builder 库 ========
+step "删除 Excalidraw 插件和 Builder 库"
+
+if [ -n "$EXCALIDRAW_DIR" ] && [ -d "$EXCALIDRAW_DIR" ]; then
+    rm -rf "$EXCALIDRAW_DIR"
+    [ ! -d "$EXCALIDRAW_DIR" ] && pass "已删除 Excalidraw 插件" || fail "无法删除 Excalidraw 插件"
+else
+    skip "Excalidraw 插件不存在，跳过"
+fi
+
+if [ -n "$BUILDER_DIR" ] && [ -d "$BUILDER_DIR" ]; then
+    rm -rf "$BUILDER_DIR"
+    [ ! -d "$BUILDER_DIR" ] && pass "已删除 Builder 库" || fail "无法删除 Builder 库"
+else
+    skip "Builder 库不存在，跳过"
+fi
+
+# ======== Step 4: 从社区插件列表移除 ========
 step "清理社区插件注册"
 
 if [ -n "$VAULT_PATH" ]; then
     COMMUNITY_FILE="$VAULT_PATH/.obsidian/community-plugins.json"
-    if [ -f "$COMMUNITY_FILE" ] && grep -q '"nexus"' "$COMMUNITY_FILE"; then
+    if [ -f "$COMMUNITY_FILE" ] && (grep -q '"nexus"' "$COMMUNITY_FILE" || grep -q '"obsidian-excalidraw-plugin"' "$COMMUNITY_FILE"); then
         if command -v node &>/dev/null; then
             node -e "
                 const fs = require('fs');
                 const f = '$COMMUNITY_FILE';
                 const d = JSON.parse(fs.readFileSync(f, 'utf8'));
-                const filtered = d.filter(p => p !== 'nexus');
+                const filtered = d.filter(p => p !== 'nexus' && p !== 'obsidian-excalidraw-plugin');
                 fs.writeFileSync(f, JSON.stringify(filtered));
             " 2>/dev/null
-            pass "已从社区插件列表移除 nexus"
+            pass "已从社区插件列表移除 nexus + excalidraw"
         else
-            # fallback: sed
-            sed -i '' 's/,"nexus"//;s/"nexus",//;s/"nexus"//' "$COMMUNITY_FILE" 2>/dev/null
-            pass "已从社区插件列表移除 nexus (sed)"
+            sed -i '' 's/,"nexus"//;s/"nexus",//;s/"nexus"//;s/,"obsidian-excalidraw-plugin"//;s/"obsidian-excalidraw-plugin",//;s/"obsidian-excalidraw-plugin"//' "$COMMUNITY_FILE" 2>/dev/null
+            pass "已从社区插件列表移除 (sed)"
         fi
     else
         skip "nexus 不在社区插件列表中"
@@ -238,7 +257,36 @@ else
     skip "无 nexus MCP 配置需要清理"
 fi
 
-# ======== Step 5: 卸载 Obsidian（可选） ========
+# ======== Step 6: 删除 Claude Code Skills ========
+step "删除 Claude Code Skills"
+
+SKILLS_REMOVED=0
+
+# 清理 skills 格式
+SKILLS_DIR="$HOME/.claude/skills"
+for skill_name in setup-obsidian uninstall-obsidian draw preview-draw; do
+    if [ -d "$SKILLS_DIR/$skill_name" ]; then
+        rm -rf "$SKILLS_DIR/$skill_name"
+        SKILLS_REMOVED=$((SKILLS_REMOVED + 1))
+    fi
+done
+
+# 兼容：也清理旧 commands 格式
+COMMANDS_DIR="$HOME/.claude/commands"
+for cmd in setup-obsidian.md uninstall-obsidian.md draw.md preview-draw.md; do
+    if [ -f "$COMMANDS_DIR/$cmd" ]; then
+        rm -f "$COMMANDS_DIR/$cmd"
+        SKILLS_REMOVED=$((SKILLS_REMOVED + 1))
+    fi
+done
+
+if [ $SKILLS_REMOVED -gt 0 ]; then
+    pass "已删除 $SKILLS_REMOVED 个 Skills"
+else
+    skip "无 Skills 需要清理"
+fi
+
+# ======== Step 7: 卸载 Obsidian（可选） ========
 step "Obsidian 应用"
 
 if [ "$UNINSTALL_OBSIDIAN" = true ]; then
@@ -280,13 +328,13 @@ else
     skip "保留 Obsidian（使用 --all 可卸载）"
 fi
 
-# ======== Step 6: 最终验证 ========
+# ======== Step 8: 最终验证 ========
 step "最终验证"
 
 echo ""
 REMAINING=0
 
-# 检查插件
+# 检查 Nexus 插件
 if [ -n "$VAULT_PATH" ] && [ -d "$PLUGIN_DIR" ]; then
     fail "  Nexus 插件: 仍存在"
     REMAINING=$((REMAINING + 1))
@@ -294,12 +342,41 @@ else
     pass "  Nexus 插件: 已清除"
 fi
 
+# 检查 Excalidraw 插件
+if [ -n "$EXCALIDRAW_DIR" ] && [ -d "$EXCALIDRAW_DIR" ]; then
+    fail "  Excalidraw 插件: 仍存在"
+    REMAINING=$((REMAINING + 1))
+else
+    pass "  Excalidraw 插件: 已清除"
+fi
+
+# 检查 Builder 库
+if [ -n "$BUILDER_DIR" ] && [ -d "$BUILDER_DIR" ]; then
+    fail "  Builder 库: 仍存在"
+    REMAINING=$((REMAINING + 1))
+else
+    pass "  Builder 库: 已清除"
+fi
+
 # 检查社区插件注册
-if [ -n "$VAULT_PATH" ] && [ -f "$COMMUNITY_FILE" ] && grep -q '"nexus"' "$COMMUNITY_FILE" 2>/dev/null; then
-    fail "  社区插件注册: nexus 仍存在"
+if [ -n "$VAULT_PATH" ] && [ -f "$COMMUNITY_FILE" ] && (grep -q '"nexus"' "$COMMUNITY_FILE" 2>/dev/null || grep -q '"obsidian-excalidraw-plugin"' "$COMMUNITY_FILE" 2>/dev/null); then
+    fail "  社区插件注册: 仍有残留"
     REMAINING=$((REMAINING + 1))
 else
     pass "  社区插件注册: 已清除"
+fi
+
+# 检查 Skills
+SKILL_REMAIN=0
+for s in setup-obsidian uninstall-obsidian draw preview-draw; do
+    [ -d "$HOME/.claude/skills/$s" ] && SKILL_REMAIN=$((SKILL_REMAIN + 1))
+    [ -f "$HOME/.claude/commands/$s.md" ] && SKILL_REMAIN=$((SKILL_REMAIN + 1))
+done
+if [ $SKILL_REMAIN -eq 0 ]; then
+    pass "  Claude Code Skills: 已清除"
+else
+    fail "  Claude Code Skills: 仍有 $SKILL_REMAIN 个"
+    REMAINING=$((REMAINING + 1))
 fi
 
 # 检查 MCP 配置
